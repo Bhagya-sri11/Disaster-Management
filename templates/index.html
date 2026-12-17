@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SiteScan — Post-Disaster Building Damage Assessment &amp; Response Prioritization</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Top Header -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L3 7v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-9-5z"/>
+            <path d="M8 14h8"/>
+            <path d="M9 10h6"/>
+            <path d="M10 14v-4"/>
+            <path d="M14 14v-4"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">SiteScan <span class="brand-tag">COMMAND</span></div>
+          <div class="brand-subtitle">Post-Disaster Building Damage &amp; Emergency Response System</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar-center">
+      <div class="assessment-switcher">
+        <label for="assessment-select" class="sr-only">Active Assessment</label>
+        <select id="assessment-select" class="select-input" title="Switch saved assessment"></select>
+        <button id="btn-delete-assessment" class="btn btn-ghost btn-sm" title="Delete selected assessment">Delete</button>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div id="model-badge" class="model-badge model-badge-demo" title="Model Runtime Status">
+        <span class="pulse-dot"></span>
+        <span id="model-badge-text">Checking model...</span>
+      </div>
+      <button id="btn-open-upload" class="btn btn-primary">
+        <span>+ New Assessment</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Honest Model Disclaimer Banner -->
+  <div id="disclaimer-banner" class="disclaimer-banner hidden">
+    <div class="disclaimer-content">
+      <strong>Model Transparency Notice:</strong>
+      <span id="disclaimer-text"></span>
+    </div>
+    <button id="btn-dismiss-disclaimer" class="btn-link" type="button">Hide</button>
+  </div>
+
+  <!-- Collapsible Upload & Sample Drawer -->
+  <section id="upload-panel" class="upload-panel hidden" aria-label="New Damage Assessment">
+    <div class="container">
+      <div class="panel-header">
+        <div>
+          <h2>New Post-Disaster Building Damage Assessment</h2>
+          <p class="muted">Upload paired pre-disaster and post-disaster aerial/satellite imagery, or launch a built-in disaster scenario.</p>
+        </div>
+        <button id="btn-close-upload" class="btn btn-outline btn-sm" type="button">Close</button>
+      </div>
+
+      <div class="upload-grid">
+        <!-- Custom Upload Form -->
+        <form id="assess-form" class="card form-card">
+          <h3>Upload Pre &amp; Post Imagery</h3>
+          <div class="form-row two-col">
+            <div class="form-group">
+              <label for="input-name">Assessment Name</label>
+              <input id="input-name" name="name" type="text" class="text-input" placeholder="e.g., Harbor Ward Sector 2" required value="Sector Alpha Aerial Survey" />
+            </div>
+            <div class="form-group">
+              <label for="input-disaster-type">Disaster Type</label>
+              <select id="input-disaster-type" name="disaster_type" class="select-input">
+                <option value="Earthquake">Earthquake</option>
+                <option value="Hurricane / Flood">Hurricane / Flood</option>
+                <option value="Wildfire">Wildfire</option>
+                <option value="Tornado">Tornado</option>
+                <option value="Landslide">Landslide</option>
+                <option value="General Disaster">General Disaster</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row three-col">
+            <div class="form-group">
+              <label for="input-location">Location / Sector</label>
+              <input id="input-location" name="location_name" type="text" class="text-input" value="Downtown Grid" />
+            </div>
+            <div class="form-group">
+              <label for="input-lat">AOI Center Lat</label>
+              <input id="input-lat" name="center_lat" type="number" step="0.0001" class="text-input" value="37.7749" />
+            </div>
+            <div class="form-group">
+              <label for="input-lon">AOI Center Lon</label>
+              <input id="input-lon" name="center_lon" type="number" step="0.0001" class="text-input" value="-122.4194" />
+            </div>
+          </div>
+
+          <div class="form-row two-col">
+            <div class="dropzone" id="dropzone-pre">
+              <input id="input-pre-image" name="pre_image" type="file" accept="image/*" required />
+              <div class="dropzone-label">
+                <span class="dz-title">Pre-Disaster Image</span>
+                <span class="dz-sub">PNG, JPG, TIFF, WebP</span>
+              </div>
+              <img id="preview-pre" class="dz-preview hidden" alt="Pre-disaster preview" />
+            </div>
+
+            <div class="dropzone" id="dropzone-post">
+              <input id="input-post-image" name="post_image" type="file" accept="image/*" required />
+              <div class="dropzone-label">
+                <span class="dz-title">Post-Disaster Image</span>
+                <span class="dz-sub">PNG, JPG, TIFF, WebP</span>
+              </div>
+              <img id="preview-post" class="dz-preview hidden" alt="Post-disaster preview" />
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button id="btn-submit-assess" type="submit" class="btn btn-primary btn-lg">
+              Run AI Damage Assessment
+            </button>
+          </div>
+        </form>
+
+        <!-- Sample Scenarios -->
+        <div class="card samples-card">
+          <h3>Sample Disaster Scenarios</h3>
+          <p class="muted small">Test the complete CV alignment, detection, GIS mapping, and prioritization pipeline immediately.</p>
+          <div id="samples-list" class="samples-list"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Dashboard -->
+  <main class="container dashboard-main">
+    <!-- Assessment Title & Export Bar -->
+    <section class="context-bar card">
+      <div class="context-info">
+        <div class="context-meta">
+          <span id="ctx-disaster-pill" class="pill pill-blue">--</span>
+          <span id="ctx-location" class="muted">--</span>
+          <span id="ctx-timestamp" class="muted">--</span>
+        </div>
+        <h1 id="ctx-title">Loading assessment...</h1>
+        <p id="ctx-response-brief" class="response-brief"></p>
+      </div>
+      <div class="export-actions">
+        <button id="btn-dl-csv" class="btn btn-outline btn-sm" type="button">Export CSV</button>
+        <button id="btn-dl-json" class="btn btn-outline btn-sm" type="button">Export JSON</button>
+        <button id="btn-dl-geojson" class="btn btn-outline btn-sm" type="button">Export GeoJSON</button>
+        <button id="btn-print-report" class="btn btn-primary btn-sm" type="button">Print Brief</button>
+      </div>
+    </section>
+
+    <!-- KPI Cards -->
+    <section class="kpi-grid" aria-label="Key Metrics">
+      <div class="kpi-card">
+        <div class="kpi-label">Buildings Detected</div>
+        <div id="kpi-total" class="kpi-value">0</div>
+        <div id="kpi-area" class="kpi-sub">Alignment: --</div>
+      </div>
+      <div class="kpi-card kpi-warn">
+        <div class="kpi-label">Affected Structures</div>
+        <div id="kpi-affected" class="kpi-value">0</div>
+        <div id="kpi-affected-pct" class="kpi-sub">--% of total footprint</div>
+      </div>
+      <div class="kpi-card kpi-danger">
+        <div class="kpi-label">Critical &amp; High (P1/P2)</div>
+        <div id="kpi-priority-count" class="kpi-value">0</div>
+        <div id="kpi-top-zone" class="kpi-sub">Priority Zone: --</div>
+      </div>
+      <div class="kpi-card kpi-info">
+        <div class="kpi-label">Mean Confidence</div>
+        <div id="kpi-confidence" class="kpi-value">0%</div>
+        <div id="kpi-model-short" class="kpi-sub">--</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Severity Index</div>
+        <div id="kpi-severity" class="kpi-value">0</div>
+        <div class="kpi-sub">Scale: 0 (Intact) – 100 (Catastrophic)</div>
+      </div>
+    </section>
+
+    <!-- Imagery + GIS Map Row -->
+    <section class="two-col-main">
+      <!-- Imagery & Comparison Panel -->
+      <div class="card visual-card">
+        <div class="card-header">
+          <div>
+            <h2>Imagery Inspection &amp; Detections</h2>
+            <p class="muted small">Aligned pre/post aerial views, color-coded building footprints, and spatial damage heatmap.</p>
+          </div>
+          <div class="tab-group" role="tablist">
+            <button class="tab-btn active" data-view="annotated" type="button">Detections</button>
+            <button class="tab-btn" data-view="heatmap" type="button">Heatmap</button>
+            <button class="tab-btn" data-view="slider" type="button">Before/After Slider</button>
+            <button class="tab-btn" data-view="sidebyside" type="button">Side-by-Side</button>
+          </div>
+        </div>
+
+        <div id="view-annotated" class="visual-stage">
+          <img id="img-annotated" alt="Annotated building damage detections" />
+        </div>
+
+        <div id="view-heatmap" class="visual-stage hidden">
+          <img id="img-heatmap" alt="Spatial damage severity heatmap" />
+        </div>
+
+        <div id="view-slider" class="visual-stage hidden">
+          <div id="compare-container" class="compare-container">
+            <img id="img-compare-post" class="compare-base" alt="Post-disaster aligned" />
+            <div id="compare-overlay" class="compare-overlay">
+              <img id="img-compare-pre" alt="Pre-disaster aligned" />
+            </div>
+            <div id="compare-handle" class="compare-handle" title="Drag to compare pre and post"></div>
+            <span class="compare-tag tag-left">PRE-DISASTER</span>
+            <span class="compare-tag tag-right">POST-DISASTER</span>
+          </div>
+          <input id="compare-range" type="range" min="0" max="100" value="50" class="compare-range" aria-label="Before and after split position" />
+        </div>
+
+        <div id="view-sidebyside" class="visual-stage side-by-side hidden">
+          <figure>
+            <figcaption>Pre-Disaster (Aligned)</figcaption>
+            <img id="img-pre-sbs" alt="Pre-disaster" />
+          </figure>
+          <figure>
+            <figcaption>Post-Disaster (Aligned)</figcaption>
+            <img id="img-post-sbs" alt="Post-disaster" />
+          </figure>
+        </div>
+
+        <div class="legend-strip">
+          <span class="legend-item"><i class="dot dot-none"></i>No Damage</span>
+          <span class="legend-item"><i class="dot dot-minor"></i>Minor Damage</span>
+          <span class="legend-item"><i class="dot dot-major"></i>Major Damage</span>
+          <span class="legend-item"><i class="dot dot-destroyed"></i>Destroyed</span>
+        </div>
+      </div>
+
+      <!-- Interactive GIS Map -->
+      <div class="card map-card">
+        <div class="card-header">
+          <div>
+            <h2>Interactive GIS Damage Zone Map</h2>
+            <p class="muted small">Click any building footprint for confidence scores, metrics, and dispatch actions.</p>
+          </div>
+          <div class="map-controls">
+            <select id="map-filter-damage" class="select-input select-sm" aria-label="Filter map by damage class">
+              <option value="ALL">All Damage Classes</option>
+              <option value="Destroyed">Destroyed</option>
+              <option value="Major Damage">Major Damage</option>
+              <option value="Minor Damage">Minor Damage</option>
+              <option value="No Damage">No Damage</option>
+            </select>
+            <button id="btn-fit-map" class="btn btn-outline btn-sm" type="button">Reset View</button>
+          </div>
+        </div>
+        <div id="gis-map" class="gis-map"></div>
+      </div>
+    </section>
+
+    <!-- Analytics + Zone Priorities -->
+    <section class="analytics-grid">
+      <div class="card chart-card">
+        <div class="card-header">
+          <h2>Damage Category Breakdown</h2>
+          <span class="muted small">4-class building counts</span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="chart-damage-dist"></canvas>
+        </div>
+      </div>
+
+      <div class="card chart-card">
+        <div class="card-header">
+          <h2>Sector / Quadrant Severity</h2>
+          <span class="muted small">Affected structures by zone</span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="chart-zone-dist"></canvas>
+        </div>
+      </div>
+
+      <div class="card zone-card">
+        <div class="card-header">
+          <h2>Emergency Response Zones</h2>
+          <span class="muted small">Ordered by avg priority</span>
+        </div>
+        <div id="zone-priority-list" class="zone-list"></div>
+      </div>
+    </section>
+
+    <!-- Affected-Building Report & Triage Queue -->
+    <section class="card table-card">
+      <div class="card-header table-header">
+        <div>
+          <h2>Affected-Building Report &amp; Emergency Response Priority Queue</h2>
+          <p class="muted small">Ranked by emergency priority score. Update field triage status in real time.</p>
+        </div>
+        <div class="table-filters">
+          <input id="filter-search" type="search" class="text-input input-sm" placeholder="Search ID, zone, action..." />
+          <select id="filter-damage" class="select-input select-sm">
+            <option value="ALL">All Damage</option>
+            <option value="Destroyed">Destroyed</option>
+            <option value="Major Damage">Major Damage</option>
+            <option value="Minor Damage">Minor Damage</option>
+            <option value="No Damage">No Damage</option>
+          </select>
+          <select id="filter-triage" class="select-input select-sm">
+            <option value="ALL">All Triage</option>
+            <option value="Pending Triage">Pending Triage</option>
+            <option value="Team Dispatched">Team Dispatched</option>
+            <option value="Needs Structural Eval">Needs Structural Eval</option>
+            <option value="Cleared">Cleared</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="data-table" id="buildings-table">
+          <thead>
+            <tr>
+              <th>Building</th>
+              <th>Zone</th>
+              <th>Damage Class</th>
+              <th>Confidence</th>
+              <th>Priority</th>
+              <th>Area (m²)</th>
+              <th>Recommended Response Action</th>
+              <th>Triage Status</th>
+              <th>Map</th>
+            </tr>
+          </thead>
+          <tbody id="buildings-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>SiteScan — AI-Powered Post-Disaster Building Damage Assessment &amp; Emergency Response Prioritization System</span>
+      <span id="footer-model-status" class="muted"></span>
+    </div>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" crossorigin=""></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
